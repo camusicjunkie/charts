@@ -1,0 +1,35 @@
+# Exercises the optional paths: external database, pull secrets, HTTPRoute,
+# and extra env, volumes and mounts.
+imagePullSecrets:
+  - name: registry-pull
+httpRoute:
+  enabled: true
+  annotations:
+    example.com/owner: ci
+  parentRefs:
+    - name: main-gateway
+      namespace: istio-system
+      sectionName: https
+  hostnames:
+    - stigman.example.com
+mysql:
+  enabled: false
+api:
+  db:
+    host: mysql.stigman.svc.cluster.local
+  hostAliases:
+    - ip: 10.96.0.10
+      hostnames:
+        - keycloak.example.com
+  extraEnv:
+    - name: STIGMAN_LOG_LEVEL
+      value: "4"
+  extraVolumes:
+    - name: ca
+      configMap:
+        name: ca-bundle
+  extraVolumeMounts:
+    - name: ca
+      mountPath: /etc/ssl/certs/ca.pem
+      subPath: ca.pem
+      readOnly: true

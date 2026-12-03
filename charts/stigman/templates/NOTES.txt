@@ -1,0 +1,49 @@
+STIG Manager API has been deployed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+
+Components:
+  - stigman-api (Deployment + Service {{ include "stigman.api.serviceName" . }}, ClusterIP :{{ .Values.api.port }})
+{{- if .Values.httpRoute.enabled }}
+  - HTTPRoute   {{ include "stigman.fullname" . }}{{ with .Values.httpRoute.hostnames }} for {{ join ", " . }}{{ end }}
+{{- end }}
+{{- if .Values.mysql.enabled }}
+  - mysql       (StatefulSet + Service, ClusterIP :{{ .Values.mysql.port }})  [bundled, NON-PRODUCTION]
+{{- else }}
+  - mysql       DISABLED — using external database at {{ .Values.api.db.host }}
+{{- end }}
+
+-------------------------------------------------------------------------------
+IMPORTANT — read before relying on this deployment
+-------------------------------------------------------------------------------
+{{- if .Values.mysql.enabled }}
+
+* The bundled MySQL is a SINGLE INSTANCE with NO replication or backups. It exists
+  only to get stigman-api running. Do NOT use it in production. For production, set
+  mysql.enabled=false and point api.db.host at a real database.
+{{- end }}
+
+* api.db.host is auto-derived from the bundled MySQL Service when mysql.enabled=true
+  and left unset. If you set mysql.enabled=false, you MUST set api.db.host explicitly
+  to your external database (rendering fails otherwise):
+      resolved api.db.host = {{ include "stigman.api.dbHost" . }}
+
+* SECRETS ARE NOT TEMPLATED. This chart references pre-existing Secrets (create them
+  before installing):
+      api.db.existingSecret   = {{ .Values.api.db.existingSecret }} (key: {{ .Values.api.db.passwordKey }})
+{{- if .Values.mysql.enabled }}
+      mysql.existingSecret    = {{ .Values.mysql.existingSecret }} (keys: {{ .Values.mysql.rootPasswordKey }}, {{ .Values.mysql.userPasswordKey }})
+{{- end }}
+
+* The OIDC provider at api.oidc.provider must be reachable and its realm must exist,
+  or stigman-api will CrashLoopBackOff until it does. This chart does NOT manage Keycloak.
+
+{{- if not .Values.api.hostAliases }}
+
+* No hostAliases set. If login fails with OIDC errors because the API cannot reach
+  the public Keycloak FQDN from inside the cluster, set api.hostAliases mapping that
+  FQDN to your ingress or gateway ClusterIP.
+{{- end }}
+
+-------------------------------------------------------------------------------
+Verify:
+  kubectl rollout status deployment/{{ include "stigman.fullname" . }} -n {{ .Release.Namespace }}
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}

@@ -1,0 +1,16 @@
+{{- if .Values.mysql.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  labels:
+    {{- include "stigman.componentLabels" (dict "ctx" . "component" "mysql") | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "stigman.componentSelectorLabels" (dict "ctx" . "component" "mysql") | nindent 4 }}
+  ports:
+    - name: mysql
+      port: {{ .Values.mysql.port | default 3306 }}
+      targetPort: 3306
+{{- end }}

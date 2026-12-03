@@ -1,0 +1,68 @@
+name: charts
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    # <chart>-v<version>, e.g. stigman-v0.6.0, publishes that chart.
+    tags: ["*-v*"]
+
+env:
+  HELM_VERSION: v4.1.3
+  REGISTRY: ghcr.io
+  REPOSITORY: ${{ github.repository_owner }}/charts
+
+jobs:
+  lint:
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Lint and render every chart
+        run: |
+          for chart in charts/*/; do
+            echo "::group::${chart}"
+            helm lint "$chart"
+            helm template ci "$chart" > /dev/null
+            for values in "$chart"ci/*-values.yaml; do
+              [ -e "$values" ] || continue
+              helm lint "$chart" -f "$values"
+              helm template ci "$chart" -f "$values" > /dev/null
+            done
+            echo "::endgroup::"
+          done
+
+  publish:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Check the tag against Chart.yaml
+        id: chart
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          name="${tag%-v*}"
+          version="${tag##*-v}"
+          chart="charts/${name}"
+          [ -f "${chart}/Chart.yaml" ] || { echo "::error::No chart at ${chart}"; exit 1; }
+          actual="$(sed -n 's/^version: *//p' "${chart}/Chart.yaml" | tr -d '"')"
+          [ "$actual" = "$version" ] || { echo "::error::Tag ${tag} does not match ${chart}/Chart.yaml version ${actual}"; exit 1; }
+          echo "path=${chart}" >> "$GITHUB_OUTPUT"
+      - name: Lint
+        run: helm lint "${{ steps.chart.outputs.path }}"
+      - name: Package and push
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GITHUB_TOKEN" | helm registry login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
+          helm package "${{ steps.chart.outputs.path }}" -d dist
+          helm push dist/*.tgz "oci://${REGISTRY}/${REPOSITORY}"

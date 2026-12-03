@@ -1,0 +1,12 @@
+apiVersion: v2
+name: stigman
+description: STIG Manager API and its bundled (non-production) MySQL database
+
+# Application chart: a collection of templates packaged into versioned archives.
+type: application
+
+# Chart version — bump on any change to the chart or its templates.
+version: 0.6.0
+
+# Application version — the STIG Manager image tag this chart targets by default.
+appVersion: "1.6.20"

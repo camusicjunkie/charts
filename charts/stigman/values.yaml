@@ -1,0 +1,123 @@
+# =============================================================================
+# stigman Helm chart values
+#
+# Scope: STIG Manager API + a bundled, NON-PRODUCTION MySQL.
+#
+# Namespace is set at install time (helm install -n stigman ...), NOT here.
+# Secrets are REFERENCED, never templated — create them out-of-band.
+# =============================================================================
+
+# nameOverride / fullnameOverride: optional; affect resource names and labels.
+nameOverride: ""
+fullnameOverride: ""
+
+# Pull secrets for every pod the chart creates (stigman-api and mysql), e.g.
+#   imagePullSecrets:
+#     - name: registry-pull
+imagePullSecrets: []
+
+# Gateway API HTTPRoute to the stigman-api Service. Needs the Gateway API CRDs
+# and a Gateway to attach to.
+httpRoute:
+  enabled: false
+  annotations: {}
+  # Gateways (or their listeners, via sectionName) the route attaches to, e.g.
+  #   parentRefs:
+  #     - name: main-gateway
+  #       namespace: istio-system
+  #       sectionName: https
+  parentRefs: []
+  hostnames: []
+  # PathPrefix of the single rule that forwards to stigman-api.
+  path: /
+
+api:
+  image:
+    repository: nuwcdivnpt/stig-manager
+    tag: "1.6.20"
+    pullPolicy: IfNotPresent
+  replicas: 1
+  port: 54000
+
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+  db:
+    # Host of the MySQL server. Leave empty to auto-derive the bundled MySQL
+    # Service's DNS name in this release's namespace when mysql.enabled=true
+    # (mysql.<namespace>.svc.cluster.local). REQUIRED — and rendering fails —
+    # when mysql.enabled=false; set it to your external database host.
+    host: ""
+    port: 3306
+    schema: stigman
+    user: stigman
+    # Name of a pre-existing Secret holding the stigman DB password.
+    # REQUIRED — rendering fails if empty.
+    existingSecret: "mysql-secret"
+    # Key within that Secret for the stigman user's password.
+    passwordKey: stigman-db-password
+
+  oidc:
+    # In-cluster OIDC provider the API validates tokens against (sso namespace).
+    provider: "http://keycloak.sso.svc.cluster.local:8080/realms/midworld"
+    # Public OIDC provider URL the browser/client uses.
+    clientProvider: "https://keycloak.example.com/realms/midworld"
+    # Keycloak client id for STIG Manager.
+    clientId: "stigman"
+    # JWT claim path STIG Manager reads roles from (client-scoped roles).
+    jwtPrivilegesClaim: "resource_access.stigman.roles"
+
+  # Optional hostAliases (JWKS hairpin). Empty = no hostAliases rendered.
+  # When the API cannot reach the public Keycloak FQDN from inside the cluster,
+  # map it to the ingress or gateway ClusterIP:
+  #   hostAliases:
+  #     - ip: "10.96.109.225"
+  #       hostnames:
+  #         - "keycloak.example.com"
+  hostAliases: []
+
+  # Extra environment variables passed through verbatim to the API container.
+  extraEnv:
+    - name: STIGMAN_LOG_LEVEL
+      value: "3"
+    - name: STIGMAN_INIT_IMPORT_STIGS
+      value: "false"
+
+  # Extra volumes for the API pod and mounts for its container, passed through
+  # verbatim. The chart always mounts an emptyDir at /tmp.
+  extraVolumes: []
+  extraVolumeMounts: []
+
+mysql:
+  # Bundled, single-instance, NON-PRODUCTION MySQL. Set false to use an external
+  # database (and remember to repoint api.db.host).
+  enabled: true
+  image:
+    repository: mysql
+    tag: "8.4"
+    pullPolicy: IfNotPresent
+  port: 3306
+  # Name of a pre-existing Secret holding MySQL passwords.
+  # REQUIRED when enabled=true.
+  existingSecret: "mysql-secret"
+  # Keys within that Secret.
+  rootPasswordKey: root-db-password
+  userPasswordKey: stigman-db-password
+  # Database + user the entrypoint provisions on first boot.
+  database: stigman
+  user: stigman
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "500m"
+      memory: "1Gi"
+  # Empty = the cluster's default StorageClass.
+  storageClassName: ""
+  storageSize: 10Gi

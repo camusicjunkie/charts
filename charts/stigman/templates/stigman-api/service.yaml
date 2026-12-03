@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "stigman.api.serviceName" . }}
+  labels:
+    {{- include "stigman.componentLabels" (dict "ctx" . "component" "stigman-api") | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "stigman.componentSelectorLabels" (dict "ctx" . "component" "stigman-api") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.api.port }}
+      targetPort: {{ .Values.api.port }}

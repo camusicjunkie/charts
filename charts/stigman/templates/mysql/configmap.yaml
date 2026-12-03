@@ -1,0 +1,16 @@
+{{- if .Values.mysql.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-config
+  labels:
+    {{- include "stigman.componentLabels" (dict "ctx" . "component" "mysql") | nindent 4 }}
+data:
+  my.cnf: |
+    [mysqld]
+    innodb_buffer_pool_size = 1073741824
+    sort_buffer_size = 16777216
+    innodb_redo_log_capacity = 1073741824
+    tmp_table_size = 268435456
+    max_heap_table_size = 268435456
+{{- end }}
